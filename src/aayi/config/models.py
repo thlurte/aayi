@@ -16,6 +16,12 @@ class ServerConfig(BaseModel):
     ssh_keys: List[str] = Field(default_factory=list, description="List of SSH private key paths")
     ssh_password: Optional[str] = Field(default=None, description="SSH password (or env substitution ${SSH_PASSWORD})")
     passphrase: Optional[str] = Field(default=None, description="Passphrase for encrypted SSH private key")
+    transport: str = Field(default="ssh", description="Command transport: 'ssh', 'azure', or 'gcloud'")
+    azure_resource_group: Optional[str] = Field(default=None, description="Azure resource group (for transport='azure')")
+    azure_subscription: Optional[str] = Field(default=None, description="Azure subscription ID (optional)")
+    gcp_zone: Optional[str] = Field(default=None, description="GCP zone (for transport='gcloud')")
+    gcp_project: Optional[str] = Field(default=None, description="GCP project ID (optional)")
+    gcp_tunnel_through_iap: bool = Field(default=True, description="Use IAP tunnel for gcloud transport")
 
     @field_validator("web", "workers", mode="before")
     @classmethod

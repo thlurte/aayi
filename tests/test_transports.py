@@ -5,11 +5,13 @@ import json
 
 import pytest
 
+from aayi.config.models import ServerConfig
 from aayi.ssh.runner import SSHFleetRunner
 from aayi.transports import (
     AzureRunCommandRunner,
     CommandRunner,
     GCloudRunCommandRunner,
+    create_runner,
     encode_payload_b64,
 )
 
@@ -73,3 +75,21 @@ def test_encode_payload_b64_and_size_limit():
 
     with pytest.raises(ValueError, match="exceeding inline limit"):
         encode_payload_b64(b"x" * 100, max_bytes=20)
+
+
+def test_create_runner_factory():
+    assert isinstance(create_runner(ServerConfig(web=["1.2.3.4"])), SSHFleetRunner)
+    assert isinstance(
+        create_runner(ServerConfig(web=["vm-1"], transport="azure", azure_resource_group="rg-app")),
+        AzureRunCommandRunner,
+    )
+    assert isinstance(
+        create_runner(ServerConfig(web=["vm-1"], transport="gcloud", gcp_zone="us-central1-a")),
+        GCloudRunCommandRunner,
+    )
+    with pytest.raises(ValueError, match="azure_resource_group"):
+        create_runner(ServerConfig(web=["vm-1"], transport="azure"))
+    with pytest.raises(ValueError, match="gcp_zone"):
+        create_runner(ServerConfig(web=["vm-1"], transport="gcloud"))
+    with pytest.raises(ValueError, match="Unsupported transport"):
+        create_runner(ServerConfig(web=["vm-1"], transport="unknown"))
