@@ -81,7 +81,9 @@ class RemoteDocker:
             import asyncssh
             options = asyncssh.SSHClientConnectionOptions(
                 known_hosts=self.runner.known_hosts,
-                client_keys=[self.runner.default_key] if self.runner.default_key else None,
+                client_keys=self.runner.default_keys,
+                password=self.runner.password,
+                passphrase=self.runner.passphrase,
             )
             async with asyncssh.connect(host, port=self.runner.default_port, username=self.runner.default_user, options=options) as conn:
                 proc = await conn.create_process("docker load")

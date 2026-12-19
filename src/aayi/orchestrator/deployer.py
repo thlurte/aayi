@@ -64,13 +64,17 @@ class Deployer:
             return f"{base_part}:{tag or existing_tag}"
         return f"{image_base}:{tag or default_revision}"
 
-    def _resolve_env_vars(self, service_env: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    def _resolve_env_vars(
+        self,
+        service_env: Optional[Dict[str, str]] = None,
+        service_secrets: Optional[List[str]] = None,
+    ) -> Dict[str, str]:
         """Combine clear text env vars with resolved secrets from local environment."""
         env: Dict[str, str] = dict(self.config.env.clear)
         if service_env:
             env.update(service_env)
 
-        for secret_name in self.config.env.secret:
+        for secret_name in [*self.config.env.secret, *(service_secrets or [])]:
             val = os.environ.get(secret_name)
             if val is not None:
                 env[secret_name] = val
@@ -158,19 +162,20 @@ class Deployer:
 
         # Step 6: Deploy services in topological dependency order
         active_routes: List[ServiceRoute] = []
+        retired_containers: List[tuple[str, str, int]] = []  # (host, old_name, drain_timeout)
 
         for s_def in ordered_services:
             image_base = s_def.image or self.config.image
             if not image_base:
                 continue
             full_image_tag = self.resolve_image_tag(image_base, tag, revision)
-            env_vars = self._resolve_env_vars(s_def.env.clear)
+            env_vars = self._resolve_env_vars(s_def.env.clear, s_def.env.secret)
 
             if s_def.public and s_def.all_domains:
                 # Public Service with dedicated domain(s)
                 console.rule(f"[bold cyan]Deploying Public Service: {s_def.name} ({', '.join(s_def.all_domains)})[/bold cyan]")
                 for host in web_hosts:
-                    port = await self._deploy_public_service(host, s_def, revision, full_image_tag, env_vars)
+                    port, old_names = await self._deploy_public_service(host, s_def, revision, full_image_tag, env_vars)
                     active_routes.append(
                         ServiceRoute(
                             service_name=s_def.name,
@@ -179,6 +184,8 @@ class Deployer:
                             tls=self.config.proxy.tls,
                         )
                     )
+                    for old_name in old_names:
+                        retired_containers.append((host, old_name, s_def.drain_timeout))
             else:
                 # Private Service (Internal only, no domain, no public ingress)
                 console.rule(f"[bold magenta]Deploying Private Service: {s_def.name} (Isolated / Internal)[/bold magenta]")
@@ -210,6 +217,16 @@ class Deployer:
             if active_routes:
                 await self.caddy.update_multi_service_routes(web_hosts, active_routes)
 
+        # Drain and stop retired public containers only after Caddy has switched traffic
+        if retired_containers:
+            max_drain = max(drain for _, _, drain in retired_containers)
+            if max_drain > 0:
+                await asyncio.sleep(max_drain)
+            for host, old_name, _ in retired_containers:
+                color = self.runner.get_host_color(host)
+                console.print(f"[{color}][{host}][/{color}] Stopping retired container [dim]{old_name}[/dim]...")
+                await self.remote_docker.stop_container(host, old_name)
+
         # Step 8: Clean up stale images
         await self.remote_docker.prune(all_hosts)
 
@@ -222,8 +239,8 @@ class Deployer:
         revision: str,
         image_tag: str,
         env_vars: Dict[str, str],
-    ) -> int:
-        """Roll out a public service container and return its dynamic upstream port."""
+    ) -> tuple[int, List[str]]:
+        """Roll out a public service container and return its dynamic upstream port and retired container names."""
         color = self.runner.get_host_color(host)
 
         existing = await self.remote_docker.get_service_containers(host, service.name)
@@ -267,15 +284,8 @@ class Deployer:
             await self.remote_docker.stop_container(host, new_container_name)
             raise RuntimeError(f"Service '{service.name}' failed healthcheck on {host}")
 
-        # Stop old containers after short drain
-        if old_container_names:
-            await asyncio.sleep(service.drain_timeout)
-            for old_name in old_container_names:
-                if old_name != new_container_name:
-                    console.print(f"[{color}][{host}][/{color}] Stopping retired container [dim]{old_name}[/dim]...")
-                    await self.remote_docker.stop_container(host, old_name)
-
-        return new_port
+        old_to_stop = [old_name for old_name in old_container_names if old_name != new_container_name]
+        return new_port, old_to_stop
 
     async def _deploy_private_service(
         self,

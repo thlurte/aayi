@@ -42,13 +42,16 @@ class RollbackManager:
             color = self.runner.get_host_color(host)
             console.print(f"[{color}][{host}][/{color}] Discovering candidate containers for rollback...")
 
-            # Get running containers matching service name
-            cmd = f"docker ps --filter 'name={self.config.service}-web' --format '{{{{.Names}}}} {{{{.Ports}}}}'"
+            # Get running public containers matching this service label
+            cmd = (
+                f"docker ps --filter 'label=aayi.service={self.config.service}' "
+                f"--filter 'label=aayi.public=true' --format '{{{{.Names}}}} {{{{.Ports}}}}'"
+            )
             res = await self.runner.run_on_host(host, cmd, echo=False)
 
             lines = [line.strip() for line in res.stdout.strip().splitlines() if line.strip()]
             if len(lines) < 2:
-                console.print(f"[{color}][{host}][/{color}] [bold red]Cannot rollback: Fewer than 2 web containers found on {host}.[/bold red]")
+                console.print(f"[{color}][{host}][/{color}] [bold red]Cannot rollback: Fewer than 2 running web containers found for '{self.config.service}' on {host}.[/bold red]")
                 continue
 
             # The current container is typically the latest one (first in docker ps).

@@ -14,6 +14,7 @@ from aayi.cli.ci import init_github_actions
 from aayi.cli.init import init_project
 from aayi.compose.parser import convert_compose_to_deploy_yaml, parse_compose_file
 from aayi.config.loader import load_config
+from aayi.config.models import DeployConfig
 from aayi.orchestrator.accessories import AccessoryManager
 from aayi.orchestrator.deployer import Deployer
 from aayi.orchestrator.rollback import RollbackManager
@@ -108,7 +109,6 @@ def setup(
 ) -> None:
     """Prepare target servers: verify Docker CE and start Caddy reverse proxy."""
     cfg = load_config(config_path)
-    runner = _build_runner(cfg)
     deployer = Deployer(cfg)
 
     async def _run() -> None:
@@ -237,7 +237,7 @@ def exec(
         raise typer.Exit(1)
 
     runner = _build_runner(cfg)
-    docker_cmd = f"docker exec -it $(docker ps -q --filter 'label=aayi.service={cfg.service}' | head -n 1) {command}"
+    docker_cmd = f"docker exec $(docker ps -q --filter 'label=aayi.service={cfg.service}' | head -n 1) {command}"
     asyncio.run(runner.run_on_host(target_host, docker_cmd))
 
 
