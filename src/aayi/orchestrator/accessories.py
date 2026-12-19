@@ -8,7 +8,7 @@ from typing import Optional
 from rich.console import Console
 
 from aayi.config.models import AccessoryConfig, DeployConfig
-from aayi.ssh.runner import SSHFleetRunner
+from aayi.transports import create_runner
 
 console = Console()
 
@@ -18,14 +18,7 @@ class AccessoryManager:
 
     def __init__(self, config: DeployConfig) -> None:
         self.config = config
-        self.runner = SSHFleetRunner(
-            default_user=config.servers.user,
-            default_port=config.servers.ssh_port,
-            default_key=config.servers.ssh_key,
-            default_keys=config.servers.ssh_keys,
-            password=config.servers.ssh_password,
-            passphrase=config.servers.passphrase,
-        )
+        self.runner = create_runner(config.servers)
 
     def _get_accessory(self, name: str) -> AccessoryConfig:
         if name not in self.config.accessories:

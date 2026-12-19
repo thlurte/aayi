@@ -13,7 +13,7 @@ from aayi.docker.builder import DockerBuilder, get_git_revision
 from aayi.docker.remote import RemoteDocker
 from aayi.docker.tar_builder import RemoteTarBuilder
 from aayi.proxy.caddy import CaddyManager, ServiceRoute
-from aayi.ssh.runner import SSHFleetRunner
+from aayi.transports import create_runner
 
 console = Console()
 
@@ -43,14 +43,7 @@ class Deployer:
 
     def __init__(self, config: DeployConfig) -> None:
         self.config = config
-        self.runner = SSHFleetRunner(
-            default_user=config.servers.user,
-            default_port=config.servers.ssh_port,
-            default_key=config.servers.ssh_key,
-            default_keys=config.servers.ssh_keys,
-            password=config.servers.ssh_password,
-            passphrase=config.servers.passphrase,
-        )
+        self.runner = create_runner(config.servers)
         self.remote_docker = RemoteDocker(self.runner)
         self.caddy = CaddyManager(self.runner, config.proxy)
         self.builder = DockerBuilder()

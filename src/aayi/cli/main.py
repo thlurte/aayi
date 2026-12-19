@@ -19,7 +19,7 @@ from aayi.orchestrator.accessories import AccessoryManager
 from aayi.orchestrator.deployer import Deployer
 from aayi.orchestrator.rollback import RollbackManager
 from aayi.proxy.caddy import CaddyManager
-from aayi.ssh.runner import SSHFleetRunner
+from aayi.transports import CommandRunner, create_runner
 
 app = typer.Typer(
     name="aayi",
@@ -72,16 +72,9 @@ def _apply_cli_overrides(
         cfg.proxy.domains = [domain]
 
 
-def _build_runner(cfg: DeployConfig) -> SSHFleetRunner:
-    """Build an SSHFleetRunner from DeployConfig with all SSH keys, password, and passphrase."""
-    return SSHFleetRunner(
-        default_user=cfg.servers.user,
-        default_port=cfg.servers.ssh_port,
-        default_key=cfg.servers.ssh_key,
-        default_keys=cfg.servers.ssh_keys,
-        password=cfg.servers.ssh_password,
-        passphrase=cfg.servers.passphrase,
-    )
+def _build_runner(cfg: DeployConfig) -> CommandRunner:
+    """Build the configured CommandRunner transport from DeployConfig."""
+    return create_runner(cfg.servers)
 
 
 @app.command()
