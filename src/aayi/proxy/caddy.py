@@ -95,7 +95,8 @@ class CaddyManager:
             f"--network host "
             f"-v aayi_caddy_data:/data "
             f"-v aayi_caddy_config:/config "
-            f"{CADDY_DOCKER_IMAGE}"
+            f"{CADDY_DOCKER_IMAGE} "
+            f"caddy run --config /etc/caddy/Caddyfile --adapter caddyfile --resume"
         )
         return await self.runner.run_on_hosts(hosts_to_start, start_cmd)
 
